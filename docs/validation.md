@@ -37,6 +37,10 @@ ID = 8 (1 − ID/4)² → ขยายได้ ID² − 10·ID + 16 = 0 → ร
 เงื่อนไข Saturation: VDS ≥ VGS − VP → 9 ≥ (−2) − (−4) = 2 ✅ → ใช้แบบจำลอง Shockley ได้
 โปรแกรมรายงาน IDQ = 2.000 mA, VGSQ = −2.000 V, VDSQ = 9.000 V, VALID → ตรงกัน ✅
 
+## กราฟประกอบผลการตรวจสอบ
+สร้างด้วย `python src/plot_validation.py` → `outputs/validation_cases.png`
+กราฟแสดงเส้น Transfer, จุด J1–J3 บนเส้น, จุด Q ของ J4 (VALID), จุด Q ของ J5 (WARNING) และจุด J6 ที่ถูกปฏิเสธ (VGS > 0)
+
 ## หมายเหตุ
 - ข้อ J1–J3 ตรวจ Transfer Model; J4–J5 ตรวจ Self-Bias และ Physical Region; J6 ตรวจ Input Validation
 - ทุกค่า Observed มาจากการรันโปรแกรมจริง ไม่ได้ใช้ภาพกราฟที่ AI วาดแทนผลคำนวณ

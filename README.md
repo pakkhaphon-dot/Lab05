@@ -14,13 +14,15 @@ Lab05/
 ├── jfet_analyzer.ipynb        # Notebook แยก cell: Transfer (Step 5) → Self-Bias (Step 6)
 ├── src/
 │   ├── jfet_model.py          # validate_transfer_params, drain_current, transfer_curve
-│   └── self_bias.py           # validate_bias_params, solve_self_bias
+│   ├── self_bias.py           # validate_bias_params, solve_self_bias
+│   └── plot_validation.py     # สคริปต์สร้าง validation_cases.png
 ├── docs/
 │   ├── ideas.md               # Before AI (แนวคิดของนักศึกษา) + AI Review
 │   ├── design.md              # Problem Statement, FR/NFR/AC, Data Contract, Diagram, Approval
 │   └── validation.md          # ตารางทดสอบ J1–J6 + การคำนวณอ้างอิง
 └── outputs/
-    └── transfer_curve.png     # กราฟ ID (mA) vs VGS (V)
+    ├── transfer_curve.png     # กราฟ ID (mA) vs VGS (V)
+    └── validation_cases.png   # กราฟแสดงจุด J1–J6 + Q-point (VALID/WARNING)
 ```
 
 ## การติดตั้ง
