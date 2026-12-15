@@ -25,6 +25,9 @@ Lab05/
     └── validation_cases.png   # กราฟแสดงจุด J1–J6 + Q-point (VALID/WARNING)
 ```
 
+## Demo เพิ่มเติม (ไม่ใช่งานหลักที่ส่ง)
+เปิด `jfet_calculator.html` ใน browser — พิมพ์ค่า `IDSS, VP, VGS, VDD, RD, RS` แล้วกด **คำนวณ + แสดงกราฟ** จะได้กราฟ Transfer + จุด Q + ตารางผล J1–J6 ทันที (ไม่ต้องติดตั้งอะไร) ไฟล์นี้เป็น demo เพิ่มเติม **นอก Scope เดิมของ Lab05** (ไม่ใช่ Flask/Web App ที่ใช้ส่งอาจารย์)
+
 ## การติดตั้ง
 
 ต้องการ Python 3.12+ และ `matplotlib` (ใช้พล็อตกราฟ):

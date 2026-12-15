@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JFET Calculator — ใส่ค่าแล้วได้กราฟ</title>
+<style>
+  :root{--navy:#103658;--teal:#07766e;--ink:#17344b;--muted:#486275;--line:#cedde7;--paper:#f3f7fa;--warm:#a65a2c;--red:#c62828}
+  *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 "Noto Sans Thai",Tahoma,Arial,sans-serif}
+  .wrap{max-width:1040px;margin:auto;padding:24px}
+  header{background:var(--navy);color:#fff;padding:22px 24px;border-radius:12px 12px 0 0}
+  header h1{margin:0 0 5px;font-size:1.6rem}header p{margin:0;color:#cfe9ea;font-size:.9rem}
+  main{background:#fff;border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:24px}
+  .grid{display:grid;grid-template-columns:300px 1fr;gap:24px}
+  @media(max-width:800px){.grid{grid-template-columns:1fr}}
+  fieldset{border:1px solid var(--line);border-radius:8px;padding:14px;margin:0 0 16px}
+  legend{font-weight:700;color:var(--navy);padding:0 6px}
+  label{display:block;margin:8px 0 3px;font-size:.85rem;color:var(--muted)}
+  input{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit}
+  button{width:100%;padding:11px;background:var(--teal);color:#fff;border:0;border-radius:7px;font-weight:700;cursor:pointer;font:inherit}
+  button:hover{background:#065c56}
+  canvas{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fbfdff;display:block}
+  table{width:100%;border-collapse:collapse;font-size:.85rem;margin-top:12px}
+  th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left}
+  th{background:#eaf2f8;color:var(--navy)}
+  .status{padding:11px 14px;border-radius:7px;margin:12px 0;font-weight:700}
+  .ok{background:#eaf6f2;border-left:4px solid var(--teal);color:#075b54}
+  .warn{background:#fff4ea;border-left:4px solid var(--warm);color:#74421e}
+  .err{background:#fdecec;border-left:4px solid var(--red);color:#8b1d1d}
+  .soft{color:var(--muted);font-size:.82rem}
+  code{background:#eaf0f5;padding:2px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>JFET Calculator — N-channel</h1>
+  <p>ใส่ค่าแล้วกดปุ่ม → แสดงกราฟ Transfer, จุด Q, และผล J1–J6 ทันที · หน่วย mA / kΩ / V</p>
+</header>
+<main>
+<div class="grid">
+  <div>
+    <fieldset>
+      <legend>Transfer (Step 5)</legend>
+      <label>IDSS (mA)</label><input id="idss" type="number" step="any" value="8">
+      <label>VP (V, ต้องเป็นลบ)</label><input id="vp" type="number" step="any" value="-4">
+      <label>VGS ที่ต้องการตรวจ (V)</label><input id="vgs" type="number" step="any" value="-2">
+    </fieldset>
+    <fieldset>
+      <legend>Self-Bias (Step 6)</legend>
+      <label>VDD (V)</label><input id="vdd" type="number" step="any" value="15">
+      <label>RD (kΩ)</label><input id="rd" type="number" step="any" value="2">
+      <label>RS (kΩ)</label><input id="rs" type="number" step="any" value="1">
+    </fieldset>
+    <button onclick="run()">คำนวณ + แสดงกราฟ</button>
+    <div id="status" class="status soft">กดปุ่มเพื่อเริ่มคำนวณ</div>
+    <p class="soft">หมายเหตุ: หน้านี้เป็น demo เพิ่มเติมของ Lab05 (ไม่ใช่ Web App ที่ใช้ส่งงานหลัก) ใช้แบบจำลอง Shockley DC แบบอุดมคติ</p>
+  </div>
+  <div>
+    <canvas id="plot" width="960" height="620"></canvas>
+    <h3>ผลลัพธ์</h3>
+    <table id="result"><thead><tr><th>รายการ</th><th>ค่า</th><th>สถานะ</th></tr></thead><tbody></tbody></table>
+  </div>
+</div>
+</main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const num = id => parseFloat($(id).value);
+const fmt = (v,d=3) => Number.isFinite(v) ? v.toFixed(d) : '—';
+
+function drain(idss, vp, vgs){
+  if(!Number.isFinite(idss)||idss<=0||!Number.isFinite(vp)||vp>=0) return {error:'IDSS ต้อง > 0 และ VP ต้อง < 0'};
+  if(!Number.isFinite(vgs)) return {error:'VGS ต้องเป็นตัวเลข'};
+  if(vgs>0) return {error:'VGS > 0 อยู่นอกขอบเขตโมเดล'};
+  if(vgs<=vp) return {id:0, status:'cutoff'};
+  return {id:idss*Math.pow(1-vgs/vp,2), status:'valid'};
+}
+
+function selfBias(vdd, rd, rs, idss, vp){
+  if(!Number.isFinite(vdd)||vdd<=0||!Number.isFinite(rd)||rd<=0||!Number.isFinite(rs)||rs<=0)
+    return {error:'VDD, RD, RS ต้องเป็นค่าบวก'};
+  const f = vgs => {
+    let id = vgs<=vp ? 0 : idss*Math.pow(1-vgs/vp,2);
+    return id + vgs/rs;
+  };
+  let lo=vp, hi=0, flo=f(lo), fhi=f(hi);
+  if(flo*fhi>0) return {error:'ไม่พบรากในช่วง VP <= VGS <= 0'};
+  for(let i=0;i<200;i++){
+    const mid=(lo+hi)/2, fm=f(mid);
+    if(Math.abs(fm)<1e-10||(hi-lo)/2<1e-10){lo=hi=mid;break;}
+    if(flo*fm<=0){hi=mid;fhi=fm;}else{lo=mid;flo=fm;}
+  }
+  const vgsq=(lo+hi)/2, idq=-vgsq/rs, vdsq=vdd-idq*(rd+rs);
+  const sat=vdsq>=vgsq-vp;
+  return {vgsq,idq,vdsq,sat,limit:vgsq-vp};
+}
+
+function drawPlot(idss,vp,vgsq,idq,qstatus){
+  const c=$('plot'), x=c.getContext('2d'), W=c.width, H=c.height;
+  x.clearRect(0,0,W,H);
+  const L=78,R=W-28,T=30,B=H-68;
+  const xmin=vp-0.5, xmax=Math.max(0.6,vgsq!==null?vgsq+0.8:0.6);
+  const ymax=Math.max(idss*1.15,idq!==null?idq*1.25:0,1);
+  const X=v=>L+(v-xmin)/(xmax-xmin)*(R-L);
+  const Y=i=>B-i/ymax*(B-T);
+  x.fillStyle='#fbfdff';x.fillRect(0,0,W,H);
+  // grid
+  x.strokeStyle='#dbe7ee';x.lineWidth=1;
+  for(let i=0;i<=5;i++){let y=T+i*(B-T)/5;x.beginPath();x.moveTo(L,y);x.lineTo(R,y);x.stroke();}
+  for(let i=0;i<=5;i++){let xx=L+i*(R-L)/5;x.beginPath();x.moveTo(xx,T);x.lineTo(xx,B);x.stroke();}
+  // axes
+  x.strokeStyle='#395f75';x.lineWidth=2;x.beginPath();x.moveTo(L,T);x.lineTo(L,B);x.lineTo(R,B);x.stroke();
+  x.fillStyle='#17344b';x.font='bold 20px Tahoma';x.fillText('ID (mA)',18,T+8);x.fillText('VGS (V)',R-90,B+38);
+  x.font='15px Tahoma';x.fillText(fmt(xmin,1),L-8,B+24);x.fillText('0',X(0)-5,B+24);x.fillText(fmt(xmax,1),R-30,B+24);x.fillText(fmt(ymax,1),18,T+28);x.fillText('0',52,B+5);
+  // transfer curve
+  x.strokeStyle='#07766e';x.lineWidth=3;x.beginPath();
+  for(let i=0;i<=200;i++){
+    const v=xmin+i*(0-xmin)/200, r=drain(idss,vp,v);
+    if(r.error) continue;
+    const px=X(v),py=Y(r.id);
+    i?x.lineTo(px,py):x.moveTo(px,py);
+  }
+  x.stroke();
+  // helper points J1-J3
+  const pts=[[0,idss,'J1'],[vp,0,'J2'],[-2,drain(idss,vp,-2).id,'J3']];
+  x.font='bold 14px Tahoma';
+  pts.forEach(([v,i,label])=>{
+    if(!Number.isFinite(i))return;
+    x.fillStyle='#125e8d';x.beginPath();x.arc(X(v),Y(i),6,0,7);x.fill();
+    x.fillText(label,X(v)+8,Y(i)-8);
+  });
+  // Q point
+  if(idq!==null&&Number.isFinite(vgsq)){
+    x.fillStyle=qstatus==='VALID'?'#a65a2c':'#c62828';
+    x.beginPath();x.arc(X(vgsq),Y(idq),9,0,7);x.fill();
+    x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
+    x.fillStyle=x.fillStyle;x.font='bold 16px Tahoma';
+    x.fillText('Q ('+fmt(vgsq,2)+' V, '+fmt(idq,2)+' mA)',X(vgsq)+12,Y(idq)+26);
+  }
+  // title
+  x.fillStyle='#103658';x.font='bold 18px Tahoma';x.fillText('Transfer Characteristic + Q-point',L,T-8);
+}
+
+function row(tbody,name,value,status,color){
+  const tr=document.createElement('tr');
+  tr.innerHTML='<td>'+name+'</td><td>'+value+'</td><td style="color:'+color+';font-weight:700">'+status+'</td>';
+  tbody.appendChild(tr);
+}
+
+function run(){
+  const idss=num('idss'),vp=num('vp'),vgs=num('vgs'),vdd=num('vdd'),rd=num('rd'),rs=num('rs');
+  const tbody=$('result').querySelector('tbody');tbody.innerHTML='';
+  const st=$('status');st.className='status soft';
+  const d=drain(idss,vp,vgs);
+  let ok=true;
+  if(d.error){ok=false;row(tbody,'ID @ VGS','—','ERROR: '+d.error,'#c62828');}
+  else{
+    row(tbody,'ID @ VGS='+fmt(vgs,2)+' V',fmt(d.id)+' mA',d.status==='cutoff'?'cutoff (~0)':'valid','#07766e');
+    row(tbody,'J1 · VGS=0',fmt(drain(idss,vp,0).id)+' mA','ID = IDSS','#07766e');
+    row(tbody,'J2 · VGS=VP',fmt(drain(idss,vp,vp).id)+' mA','cutoff','#07766e');
+    row(tbody,'J3 · VGS=-2',fmt(drain(idss,vp,-2).id)+' mA','Shockley','#07766e');
+  }
+  const q=selfBias(vdd,rd,rs,idss,vp);
+  let qv=null,qi=null,qs='';
+  if(q.error){ok=false;row(tbody,'Self-Bias Q','—','ERROR: '+q.error,'#c62828');}
+  else{
+    qv=q.vgsq;qi=q.idq;qs=q.sat?'VALID':'WARNING';
+    row(tbody,'J4/J5 · IDQ',fmt(q.idq)+' mA','physical root [VP,0]','#07766e');
+    row(tbody,'J4/J5 · VGSQ',fmt(q.vgsq)+' V','VGS = -ID·RS','#07766e');
+    row(tbody,'J4/J5 · VDSQ',fmt(q.vdsq)+' V',fmt(q.vdsq)+' '+ (q.sat?'≥':'<')+' '+fmt(q.limit)+' V',q.sat?'#07766e':'#c62828');
+    row(tbody,'Operating region',qs,q.sat?'ใช้ Shockley ได้':'Model not applicable (not in saturation)',q.sat?'#07766e':'#c62828');
+  }
+  row(tbody,'J6 · VGS>0','—','ถูกปฏิเสธ (นอกขอบเขตโมเดล)','#777');
+  drawPlot(idss,vp,qv,qi,qs);
+  if(d.error||q.error){st.className='status err';st.textContent='ERROR: ตรวจค่าที่ป้อน (ดูตาราง)';}
+  else if(!q.sat){st.className='status warn';st.textContent='WARNING: VDD ต่ำเกินไป — โมเดล Shockley ไม่ครอบคลุม (ดูจุด Q สีแดง)';}
+  else{st.className='status ok';st.textContent='คำนวณสำเร็จ — กราฟและจุด Q แสดงแล้ว (สถานะ VALID)';}
+}
+run();
+</script>
+</body>
+</html>
